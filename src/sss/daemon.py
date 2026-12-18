@@ -102,12 +102,15 @@ class Daemon:
                  notifier: Callable[[str], None] = dsm_notify, probe=ping,
                  clock: Callable[[], float] = time.time, mono: Callable[[], float] = time.monotonic,
                  now_fn: Callable[[], datetime] = datetime.now):
-        self.var = var_dir
+        # Resolve /var/packages/<pkg>/var -> /volume1/@appdata/<pkg> once: DSM
+        # recreates the link during an upgrade, and a missing link must not be
+        # read as "package uninstalled".
+        self.var = os.path.realpath(var_dir)
         self._factory = mechanism_factory
         self._notify = notifier
         self._clock = clock
         self._now = now_fn
-        self.log = EventLog(os.path.join(var_dir, "events.log"))
+        self.log = EventLog(os.path.join(self.var, "events.log"))
         self.config = default_config()
         self.config_error: Optional[str] = None
         self._config_mtime: Optional[float] = None

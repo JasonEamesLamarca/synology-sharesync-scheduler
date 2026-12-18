@@ -201,3 +201,31 @@ def test_fresh_start_clears_upgrade_request(tmp_path):
     e.d.step()
     assert e.notes == []
     assert read(tmp_path, "state.json")["upgrade_pending"] is False
+
+
+def _linked_env(tmp_path):
+    real = tmp_path / "appdata"
+    real.mkdir()
+    link = tmp_path / "var"
+    os.symlink(str(real), str(link))
+    write(str(real), "config.json", enabled_config())
+    return Env(link), real, link
+
+
+def test_var_link_rebuilt_during_upgrade_does_not_stop_daemon(tmp_path):
+    # DSM recreates /var/packages/<pkg>/ (and its var -> @appdata link) during an
+    # upgrade; the daemon must not read the brief gap as "uninstalled".
+    import threading
+    e, real, link = _linked_env(tmp_path)
+    os.unlink(str(link))
+    stop = threading.Event()
+    stop.set()
+    e.d.run(stop)
+    msgs = [json.loads(l)["msg"] for l in open(os.path.join(str(real), "events.log"))]
+    assert msgs[-1] == "daemon exiting"
+    assert read(str(real), "state.json")["clean_exit"] is True
+
+
+def test_daemon_uses_real_var_path(tmp_path):
+    e, real, link = _linked_env(tmp_path)
+    assert e.d.var == os.path.realpath(str(link))
