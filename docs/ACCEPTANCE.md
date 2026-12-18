@@ -1,6 +1,6 @@
 # Acceptance — v0.1.0 on NAS-A (DSM 7.1.1-42962, Drive Server 3.2.2-23281)
 
-Status: **PARTIALLY VALIDATED** (2026-12-18, 0.1.0-0007 installed). Owner steps 2, 4 and 5 below are NOT EXECUTED: device (ping) rules have not run on the NAS yet.
+Status: **PARTIALLY VALIDATED** (2026-12-19, 0.1.0-0008 installed). Owner steps 2, 4 and 5 below are NOT EXECUTED: device (ping) rules have not run on the NAS yet.
 
 ## Verified (by Claude, over SSH, owner-approved)
 
@@ -20,7 +20,7 @@ Status: **PARTIALLY VALIDATED** (2026-12-18, 0.1.0-0007 installed). Owner steps 
 | Override takes over a hand pause (0.1.0-0005), real ShareSync | PASS | events 16:59:48 "took over nas-b for the manual override", 16:59:57 "resumed nas-b: manual override"; ShareSync list → status syncing, is_pause false |
 | Schedule drives real pause/resume (owner's schedule) | PASS | events 17:52:35 "paused nas-b: rule SyncOn … outside schedule window", 22:47:58 resumed (override), 22:50:21 paused; owner: "start and stop seems to work" |
 | 24-hour time boxes, 24:00 end (0.1.0-0006) | PASS (local browser, en-US locale) | boxes show 00:00/06:00/00:00/24:00; 25:00 and start 24:00 marked invalid; save stored end "24:00" |
-| Upgrade no longer stops the service (0.1.0-0007 fix) | PARTIALLY VALIDATED | cause seen on NAS: /var/packages/ShareSyncScheduler rebuilt 22:58, old daemon quit silently (22:58:10, 23:00:17 "unexpected exit"); fix covered by test_var_link_rebuilt_during_upgrade_does_not_stop_daemon; on-NAS proof needs the next upgrade |
+| Upgrade no longer stops the service (0.1.0-0007 fix) | PASS | upgrade 0007 → 0008 on 2026-12-19: old service (started 23:00:17) kept running and logged "was upgraded"; task run → "daemon exiting" 00:57:01, "daemon started" 00:57:04, no "unexpected exit" |
 | Page shell public, API still locked | PASS | anonymous `index.cgi/` 200, `app.js` 200, `api/status` 401 |
 | CGI rejects anonymous requests | PASS | `GET …/index.cgi/api/status` → 401 `{"error": "not logged in to DSM"}` |
 
