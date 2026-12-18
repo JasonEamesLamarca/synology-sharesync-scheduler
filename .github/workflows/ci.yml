@@ -14,3 +14,5 @@ jobs:
         run: pip install uv
       - name: Tests on Python 3.8 (the NAS runs 3.8.12)
         run: uv run --python 3.8 --with pytest pytest -q
+      - name: Build package
+        run: sh tests/test_build.sh

@@ -1,0 +1,4 @@
+#!/bin/sh
+. "$(dirname "$0")/common.sh"
+write_control '{"stop_requested": false, "restart": true}'
+exit 0

@@ -161,3 +161,12 @@ def test_files_world_readable(tmp_path):
     e.d.step()
     for n in ("state.json", "events.log"):
         assert os.stat(os.path.join(tmp_path, n)).st_mode & 0o044 == 0o044
+
+
+def test_restart_requested_sets_flag_and_clears_it(tmp_path):
+    e = Env(tmp_path)
+    e.d.startup()
+    write(tmp_path, "control.json", {"stop_requested": False, "restart": True})
+    e.d.step()
+    assert e.d.should_restart is True
+    assert read(tmp_path, "control.json").get("restart") is not True

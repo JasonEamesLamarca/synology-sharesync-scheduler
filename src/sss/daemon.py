@@ -103,6 +103,7 @@ class Daemon:
         self._last_notified: Dict[str, float] = {}
         self.stopped = False
         self.should_exit = False
+        self.should_restart = False
         self._status: List[dict] = []
 
     def _p(self, name: str) -> str:
@@ -185,6 +186,14 @@ class Daemon:
     def step(self) -> None:
         self._reload_config()
         control = self._read_json("control.json")
+        if control.get("restart"):
+            # Written by postupgrade: re-exec so the new code runs (we are root;
+            # nothing else could restart us).
+            control.pop("restart")
+            atomic_write_json(self._p("control.json"), control)
+            self._event({"level": "info", "msg": "restarting to load upgraded code"})
+            self.should_restart = True
+            return
         if control.get("stop_requested"):
             if not self.stopped:
                 if self.config.resume_on_stop:
@@ -215,7 +224,7 @@ class Daemon:
 
     def run(self, stop_event: threading.Event) -> None:
         self.startup()
-        while not stop_event.is_set() and not self.should_exit:
+        while not stop_event.is_set() and not self.should_exit and not self.should_restart:
             if not os.path.isdir(self.var):
                 break  # package uninstalled
             try:
@@ -253,6 +262,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     signal.signal(signal.SIGTERM, lambda s, f: stop.set())
     signal.signal(signal.SIGINT, lambda s, f: stop.set())
     d.run(stop)
+    if d.should_restart:
+        lock.close()
+        os.execv(sys.executable, [sys.executable, "-I", os.path.realpath(sys.argv[0])] + sys.argv[1:])
     return 0
 
 

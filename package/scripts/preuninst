@@ -1,0 +1,9 @@
+#!/bin/sh
+. "$(dirname "$0")/common.sh"
+# On upgrade the daemon keeps running and reloads itself (postupgrade).
+if [ "$SYNOPKG_PKG_STATUS" = "UPGRADE" ]; then
+  exit 0
+fi
+write_control '{"stop_requested": true, "exit": true}'
+wait_stopped
+exit 0
