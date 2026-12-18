@@ -48,6 +48,13 @@ per connection. The top-level `is_pause` flag is probably a summary. Not yet
 checked: the `synowebapi --exec` parameter syntax for `id`, and the effect of
 the call. Neither pause nor resume has been called yet.
 
+**Verified 2026-12-18 08:47–08:48 (spike A, owner-approved):**
+- `sudo -n synowebapi --exec api=SYNO.SynologyDriveShareSync.Connection version=1 method=resume id=5` → stdout `{"httpd_restart":false,"success":true}`. `list` then showed conn 5 `status:"syncing"`, `is_pause:false`. `method=pause id=5` → `success:true`, and `list` showed `status:"pause"`, `is_pause:true`. Connection 5 was left paused, as found.
+- **`success:true` is returned even for a connection id that doesn't exist** (`id=999`). So a call's success does not prove the effect. The app must re-read `list` after each pause/resume to confirm.
+- synowebapi writes a diagnostic line (`[Line 285] Exec WebAPI: … runner=admin`) to stderr. stdout is pure JSON.
+- `synopkg status SynologyDrive` prints JSON with `"status":"running"`, rc 0.
+- `synodsmnotify [-c className] … user/group title msg`, where groups are written `@GROUPNAME`.
+
 ## 3. Goals
 
 - G1. Pause and resume ShareSync **connections** (the pause feature ShareSync's own
