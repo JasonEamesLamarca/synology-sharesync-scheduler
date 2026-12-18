@@ -208,6 +208,8 @@ class Daemon:
             msg = "ShareSync Scheduler restarted after an unexpected exit"
             self._event({"level": "warning", "msg": msg})
             self._notify(msg)
+        if os.path.lexists(self._p("restart.request")):
+            os.unlink(self._p("restart.request"))  # we were just started from a fresh copy
         self._event({"level": "info", "msg": "daemon started"})
         self._reload_config()
         self._write_state()

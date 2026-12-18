@@ -190,3 +190,14 @@ def test_control_change_wakes_daemon(tmp_path):
     os.utime(os.path.join(tmp_path, "control.json"), (5000, 5000))
     assert e.d.control_changed() is True
     assert e.d.control_changed() is False
+
+
+def test_fresh_start_clears_upgrade_request(tmp_path):
+    # The boot task copies the newest code before starting us, so a marker left
+    # by postupgrade is already satisfied.
+    open(os.path.join(tmp_path, "restart.request"), "w").close()
+    e = Env(tmp_path)
+    e.d.startup()
+    e.d.step()
+    assert e.notes == []
+    assert read(tmp_path, "state.json")["upgrade_pending"] is False
