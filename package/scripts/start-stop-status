@@ -1,0 +1,28 @@
+#!/bin/sh
+. "$(dirname "$0")/common.sh"
+case "$1" in
+  start)
+    write_control '{"stop_requested": false}'
+    exit 0 ;;
+  stop)
+    # At NAS shutdown systemd reports "stopping": leave ShareSync as it is, so a
+    # reboot does not start it (design §7). The root daemon exits on SIGTERM.
+    if [ "$(systemctl is-system-running 2>/dev/null)" = "stopping" ]; then
+      exit 0
+    fi
+    # During an upgrade the daemon keeps running and reloads itself (postupgrade);
+    # don't resume and re-pause everything.
+    if [ "${SYNOPKG_PKG_STATUS:-}" = "UPGRADE" ]; then
+      exit 0
+    fi
+    write_control '{"stop_requested": true}'
+    wait_stopped
+    exit 0 ;;
+  status)
+    # Package state, not daemon health: the UI shows whether the root service runs.
+    if [ -f "$CONTROL" ] && /usr/bin/python3 -I -c 'import json,sys; sys.exit(1 if json.load(open(sys.argv[1])).get("stop_requested") else 0)' "$CONTROL" 2>/dev/null; then
+      exit 0
+    fi
+    exit 3 ;;
+  *) exit 0 ;;
+esac

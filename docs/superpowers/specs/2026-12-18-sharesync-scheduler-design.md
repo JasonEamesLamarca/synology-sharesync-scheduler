@@ -48,6 +48,13 @@ per connection. The top-level `is_pause` flag is probably a summary. Not yet
 checked: the `synowebapi --exec` parameter syntax for `id`, and the effect of
 the call. Neither pause nor resume has been called yet.
 
+**Verified 2026-12-18 08:47–08:48 (spike A, owner-approved):**
+- `sudo -n synowebapi --exec api=SYNO.SynologyDriveShareSync.Connection version=1 method=resume id=5` → stdout `{"httpd_restart":false,"success":true}`. `list` then showed conn 5 `status:"syncing"`, `is_pause:false`. `method=pause id=5` → `success:true`, and `list` showed `status:"pause"`, `is_pause:true`. Connection 5 was left paused, as found.
+- **`success:true` is returned even for a connection id that doesn't exist** (`id=999`). So a call's success does not prove the effect. The app must re-read `list` after each pause/resume to confirm.
+- synowebapi writes a diagnostic line (`[Line 285] Exec WebAPI: … runner=admin`) to stderr. stdout is pure JSON.
+- `synopkg status SynologyDrive` prints JSON with `"status":"running"`, rc 0.
+- `synodsmnotify [-c className] … user/group title msg`, where groups are written `@GROUPNAME`.
+
 ## 3. Goals
 
 - G1. Pause and resume ShareSync **connections** (the pause feature ShareSync's own
@@ -58,12 +65,19 @@ the call. Neither pause nor resume has been called yet.
   (all connections or a chosen subset).
 - G4. Weekly schedule: time windows per weekday in which ShareSync is allowed to run
   (or, the other way round, paused).
+  Times are 24-hour `HH:MM` everywhere in the UI and config (owner, 2026-12-18:
+  no AM/PM). A window's end is exclusive and may be `24:00` (end of the day).
 - G5. A DSM desktop app (icon in the main menu) to edit targets, rules and schedule,
   and to see current state, why it's in that state, and a log.
 - G6. Manual override: "pause until <time>", "run until <time>", "back to automatic".
 - G7. Fallback when per-connection pause proves unreliable: a mode the user chooses.
   See §6.
 - G8. Installable as a normal `.spk` through Package Center → Manual Install.
+- G9. The app opens and works for a logged-in DSM administrator from the DSM main
+  menu both on the LAN (http/https on the DSM ports) **and through QuickConnect**
+  (relay or hole-punched), with no extra login and no extra port opened. Acceptance
+  is a real open from each path, not a unit test. (Owner requirement, 2026-12-18,
+  after the first install could not be opened.)
 
 ## 4. Non-goals
 
@@ -136,6 +150,8 @@ record of which connections it paused:
 mechanism, and the daemon restarting after a crash each produce a log entry and
 a DSM notification.
 
+**How shutdown vs. stop is told apart (helper mode, 2026-12-18; inferred, not yet observed on a real shutdown):** DSM runs each package through a systemd unit (`pkgctl-<pkg>.service`, `ExecStop=synopkgctl stop`). The package's `start-stop-status stop` writes `control.json` `{"stop_requested": true}` only when `systemctl is-system-running` is not `stopping`. At shutdown the root daemon gets SIGTERM from systemd and exits without resuming. On a package stop it resumes what it paused and stays alive but idle, because the package user cannot restart a root process. It becomes active again when the package starts.
+
 **Reboot/shutdown (builder's call).** Normal NAS shutdown does **not** resume
 anything. Package stop from Package Center and uninstall do resume, as in A5.
 Note: ShareSync is not part of this package and starts on boot before the
@@ -160,6 +176,12 @@ built for DSM 7.
 - **Config**: one JSON file in the package's var dir. The UI validates against a
   schema before writing, and the daemon reloads it when it changes.
 - **Log**: a rotating file plus the last N events shown in the UI.
+
+**Spike B result (verified 2026-12-18, owner-approved): launch mode = `helper`.**
+- A manually installed package with `conf/privilege` `{"defaults":{"run-as":"root"}}` is **refused** by `synopkg install`: error code 319, "invalid package privilege content".
+- The same package with `run-as: package` installs, starts and uninstalls cleanly. The `.spk` layout (uncompressed tar holding `INFO`, `package.tgz`, `conf/`, `scripts/`) is accepted. Its scripts run as user `<package>` (uid 268451 here), and ICMP ping fails as that user.
+- `/var/packages/<pkg>/target` → `/volume1/@appstore/<pkg>`, and `/var/packages/<pkg>/var` → `/volume1/@appdata/<pkg>`.
+- So the daemon runs as root from a DSM Task Scheduler boot-up task. The package itself (UI, CGI, scripts) runs as the package user and controls the daemon through `control.json`.
 
 **Privilege risk (inferred, to be settled first):** DSM 7 normally runs
 third-party packages as their own unprivileged user. If a root daemon isn't
@@ -207,6 +229,14 @@ The spike results decide §6 and §8. They get written back into this document.
   event log is the evidence.
 - **Licence:** MIT. **Repo/package name:** `synology-sharesync-scheduler`.
 - **Why (unconfirmed):** still my reading (§1). It only affects defaults.
+- **Override takes over hand pauses (added 2026-12-18):** pressing an override
+  button is the owner's instruction to the app. Once per override, the app takes
+  ownership of connections paused by hand (so "Run" resumes them) and drops any
+  "user resumed" hold. Hand changes made after that are respected again (A1 still
+  holds outside that one moment).
+- **Access paths (added 2026-12-18):** the app must open from the DSM desktop on
+  the LAN and through QuickConnect (G9). On first install, opening it failed; the
+  cause is not yet confirmed.
 
 ## 12. Left to the builder
 

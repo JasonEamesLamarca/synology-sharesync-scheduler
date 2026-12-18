@@ -1,0 +1,12 @@
+#!/bin/sh
+. "$(dirname "$0")/common.sh"
+# Keep an existing config (upgrade / reinstall); otherwise start in monitor-only mode.
+if [ ! -f "$VAR/config.json" ]; then
+  /usr/bin/python3 -I -c '
+import json, sys
+sys.path.insert(0, sys.argv[2])
+from sss.config import config_to_dict, default_config
+json.dump(config_to_dict(default_config()), open(sys.argv[1], "w"), indent=1)' "$VAR/config.json" "/var/packages/$PKG/target/lib"
+  chmod 0644 "$VAR/config.json"
+fi
+exit 0

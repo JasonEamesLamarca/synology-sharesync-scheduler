@@ -1,0 +1,10 @@
+#!/bin/sh
+# Started as root by a DSM Task Scheduler boot-up task (see docs/INSTALL.md).
+# Detaches the daemon and returns at once, so Task Scheduler does not wait on it.
+BIN="$(dirname "$(readlink -f "$0")")"
+if [ "$1" = "--foreground" ]; then
+  shift
+  exec /usr/bin/python3 -I "$BIN/sssd.py" "$@"
+fi
+setsid /usr/bin/python3 -I "$BIN/sssd.py" "$@" </dev/null >/dev/null 2>&1 &
+echo "sss-daemon started (pid $!)"
