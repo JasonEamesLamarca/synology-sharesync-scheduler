@@ -15,12 +15,14 @@ Status: **PARTIALLY VALIDATED** (2026-12-18). The steps that need a logged-in DS
 | Service survives task end, ticks every 30 s | PASS | same pid after 2 min; state.json age < 30 s |
 | Re-running the task replaces the service cleanly | PASS | events: "daemon exiting" 11:09:33 → "daemon started" 11:09:37 |
 | Monitor-only default changes nothing | PASS | status: conn 5 paused, desired run, reason "monitor only: no rules"; no pause/resume calls |
+| Upgrade to 0.1.0-0004 (SynoToken fix) + task run | PASS | synopkg → installed_and_started 0.1.0-0004; state.json version 0.1.0-0004, upgrade_pending False; events "daemon started" 16:43:33 |
+| Page shell public, API still locked | PASS | anonymous `index.cgi/` 200, `app.js` 200, `api/status` 401 |
 | CGI rejects anonymous requests | PASS | `GET …/index.cgi/api/status` → 401 `{"error": "not logged in to DSM"}` |
 
 ## Not executed yet (needs the owner, logged in to DSM)
 
 1. Open **ShareSync Scheduler** from the DSM main menu: the page loads (checks the logged-in CGI path) and shows connection nas-b (#5).
-   **FAIL (2026-12-18, owner):** the app could not be opened. Cause not yet confirmed; see G9 in the design.
+   **FAIL (2026-12-18, owner, 0.1.0-0003):** window showed `{"error": "not logged in to DSM"}` (missing SynoToken). Fix in 0.1.0-0004; re-test pending.
 1b. Open it the same way through **QuickConnect** (G9). Owner reports it can't be reached there either (2026-12-18).
 2. Add a device you can switch on/off (phone/laptop IP) and a rule "Pause while <device> is online". Save. Within ~2 min the event log shows the device online/offline and "monitor only: …" decisions.
 3. Tick **Control ShareSync**, save. Switch the device on/off: ShareSync pauses/resumes within about `3 × 30 s + 30 s`, at most once per 2 min. Check in ShareSync's own screen.
