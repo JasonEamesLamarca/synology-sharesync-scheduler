@@ -28,10 +28,12 @@ def atomic_write_json(path: str, data, mode: int = 0o644) -> None:
     d = os.path.dirname(os.path.abspath(path))
     fd, tmp = tempfile.mkstemp(dir=d, prefix=".tmp-")
     try:
+        os.fchmod(fd, mode)  # on the fd: a swapped path cannot redirect it
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1, sort_keys=True)
-        os.chmod(tmp, mode)
-        os.replace(tmp, path)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)  # rename replaces a symlink itself, never its target
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)
@@ -47,15 +49,20 @@ def save_state(path: str, st: EngineState) -> None:
 
 
 def load_state(path: str) -> EngineState:
-    if not os.path.exists(path):
+    """Load ownership state; anything unreadable gives an empty state, so the
+    app treats every existing pause as the user's (the safe default)."""
+    from .fsutil import read_regular
+    if not os.path.lexists(path):
         return EngineState()
-    with open(path, encoding="utf-8") as f:
-        d = json.load(f)
-    return EngineState(
-        owned={int(x) for x in d.get("owned", [])},
-        user_hold={int(k): v for k, v in d.get("user_hold", {}).items()},
-        last_change={int(k): float(v) for k, v in d.get("last_change", {}).items()},
-    )
+    try:
+        d = json.loads(read_regular(path).decode("utf-8"))
+        return EngineState(
+            owned={int(x) for x in d.get("owned", [])},
+            user_hold={int(k): str(v) for k, v in d.get("user_hold", {}).items()},
+            last_change={int(k): float(v) for k, v in d.get("last_change", {}).items()},
+        )
+    except (OSError, ValueError, TypeError, AttributeError):
+        return EngineState()
 
 
 class Engine:
@@ -94,7 +101,9 @@ class Engine:
             # Reconcile with changes made outside the app.
             if c.id in st.owned and not c.paused:
                 st.owned.discard(c.id)
-                st.user_hold[c.id] = d.state
+                # The app paused it, so "pause" is what the user overrode, even
+                # if presence is momentarily unknown.
+                st.user_hold[c.id] = "pause" if d.state == "hold" else d.state
                 row["owned"] = False
                 self._event("warning", f"user resumed {c.name}; leaving it alone until rules change",
                             conn=c.id)

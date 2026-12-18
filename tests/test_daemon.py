@@ -163,10 +163,22 @@ def test_files_world_readable(tmp_path):
         assert os.stat(os.path.join(tmp_path, n)).st_mode & 0o044 == 0o044
 
 
-def test_restart_requested_sets_flag_and_clears_it(tmp_path):
+def test_restart_file_survives_control_rewrite(tmp_path):
+    # postupgrade drops restart.request; start-stop-status start then rewrites control.json.
     e = Env(tmp_path)
     e.d.startup()
-    write(tmp_path, "control.json", {"stop_requested": False, "restart": True})
+    open(os.path.join(tmp_path, "restart.request"), "w").close()
+    write(tmp_path, "control.json", {"stop_requested": False})
     e.d.step()
     assert e.d.should_restart is True
-    assert read(tmp_path, "control.json").get("restart") is not True
+    assert not os.path.exists(os.path.join(tmp_path, "restart.request"))
+
+
+def test_control_change_wakes_daemon(tmp_path):
+    e = Env(tmp_path)
+    e.d.startup()
+    assert e.d.control_changed() is False
+    write(tmp_path, "control.json", {"stop_requested": True})
+    os.utime(os.path.join(tmp_path, "control.json"), (5000, 5000))
+    assert e.d.control_changed() is True
+    assert e.d.control_changed() is False

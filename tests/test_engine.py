@@ -143,3 +143,13 @@ def test_state_roundtrip_atomic(tmp_path):
 
 def test_load_state_missing(tmp_path):
     assert load_state(str(tmp_path / "nope.json")) == EngineState()
+
+
+def test_user_resume_during_hold_not_repaused():
+    eng, mech, _, _ = make()
+    c = cfg(min_hold_seconds=0)
+    eng.tick(c, {"laptop": True}, NOW)             # app pauses
+    mech.conns[5] = ConnState(5, "remote", False)  # user resumes while presence unknown
+    eng.tick(c, {"laptop": None}, NOW)
+    eng.tick(c, {"laptop": True}, NOW)             # presence known again, still "pause"
+    assert mech.calls == [("pause", 5)]

@@ -200,9 +200,11 @@ def _parse_override(d: Any) -> Optional[Override]:
     if until is not None:
         from datetime import datetime
         try:
-            datetime.fromisoformat(until)
+            parsed = datetime.fromisoformat(until)
         except (TypeError, ValueError):
             raise ConfigError(f"override.until: must be an ISO date-time, got {until!r}")
+        if parsed.tzinfo is not None:
+            raise ConfigError("override.until: must be local time without a timezone")
     return Override(state=state, until=until)
 
 
@@ -255,11 +257,15 @@ def config_to_dict(c: Config) -> Dict[str, Any]:
 
 
 def load_config(path: str) -> Config:
-    if not os.path.exists(path):
+    if not os.path.lexists(path):
         return default_config()
-    with open(path, encoding="utf-8") as f:
-        try:
-            data = json.load(f)
-        except json.JSONDecodeError as e:
-            raise ConfigError(f"config: not valid JSON ({e})")
+    from .fsutil import UnsafeFile, read_regular
+    try:
+        raw = read_regular(path)
+    except UnsafeFile as e:
+        raise ConfigError(f"config: {path} is not a regular file") from e
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as e:
+        raise ConfigError(f"config: not valid JSON ({e})")
     return parse_config(data)

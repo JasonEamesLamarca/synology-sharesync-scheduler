@@ -27,10 +27,23 @@ from typing import Callable, Dict, List, Optional
 
 from .config import ConfigError, default_config, load_config
 from .engine import Engine, atomic_write_json, load_state, save_state
+from .fsutil import open_append_regular, read_regular
 from .mechanisms import ConnectionMechanism, PackageMechanism
 from .presence import PresenceMonitor, ping
 
 DEFAULT_VAR = "/var/packages/ShareSyncScheduler/var"
+LOCK_PATH = "/run/ShareSyncScheduler.lock"  # root-owned dir, not the package var dir
+
+
+def acquire_lock(path: str) -> int:
+    """Exclusive single-instance lock; never truncates, never follows a symlink."""
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        raise
+    return fd
 NOTIFY_INTERVAL = 3600
 
 
@@ -47,18 +60,18 @@ class EventLog:
 
     def write(self, event: dict) -> None:
         line = json.dumps(event, sort_keys=True) + "\n"
-        if os.path.exists(self.path) and os.path.getsize(self.path) + len(line) > self.max_bytes:
+        if os.path.isfile(self.path) and not os.path.islink(self.path) \
+                and os.path.getsize(self.path) + len(line) > self.max_bytes:
             self._rotate()
-        fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+        fd = open_append_regular(self.path)
         with os.fdopen(fd, "a", encoding="utf-8") as f:
             f.write(line)
-        os.chmod(self.path, 0o644)
 
     def tail(self, n: int) -> List[dict]:
-        if not os.path.exists(self.path):
+        try:
+            lines = read_regular(self.path, limit=8 * 1024 * 1024).decode("utf-8", "replace").splitlines()[-n:]
+        except OSError:
             return []
-        with open(self.path, encoding="utf-8") as f:
-            lines = f.readlines()[-n:]
         out = []
         for l in lines:
             try:
@@ -105,6 +118,7 @@ class Daemon:
         self.should_exit = False
         self.should_restart = False
         self._status: List[dict] = []
+        self._control_mtime = self._mtime("control.json")
 
     def _p(self, name: str) -> str:
         return os.path.join(self.var, name)
@@ -121,11 +135,23 @@ class Daemon:
 
     def _read_json(self, name: str) -> dict:
         try:
-            with open(self._p(name), encoding="utf-8") as f:
-                d = json.load(f)
+            d = json.loads(read_regular(self._p(name)).decode("utf-8"))
             return d if isinstance(d, dict) else {}
         except (OSError, ValueError):
             return {}
+
+    def _mtime(self, name: str) -> Optional[float]:
+        try:
+            return os.lstat(self._p(name)).st_mtime
+        except OSError:
+            return None
+
+    def control_changed(self) -> bool:
+        """True once per change of control.json or a new restart.request."""
+        m = self._mtime("control.json")
+        changed = m != self._control_mtime or os.path.lexists(self._p("restart.request"))
+        self._control_mtime = m
+        return changed
 
     def _reload_config(self) -> None:
         path = self._p("config.json")
@@ -186,11 +212,11 @@ class Daemon:
     def step(self) -> None:
         self._reload_config()
         control = self._read_json("control.json")
-        if control.get("restart"):
-            # Written by postupgrade: re-exec so the new code runs (we are root;
-            # nothing else could restart us).
-            control.pop("restart")
-            atomic_write_json(self._p("control.json"), control)
+        if os.path.lexists(self._p("restart.request")):
+            # Dropped by postupgrade: re-exec so the new code runs (we are root;
+            # nothing else could restart us). A separate file, because
+            # start-stop-status rewrites control.json right after postupgrade.
+            os.unlink(self._p("restart.request"))
             self._event({"level": "info", "msg": "restarting to load upgraded code"})
             self.should_restart = True
             return
@@ -231,7 +257,13 @@ class Daemon:
                 self.step()
             except Exception as e:  # keep the daemon alive; report
                 self._event({"level": "error", "msg": f"internal error: {e.__class__.__name__}: {e}"})
-            stop_event.wait(self.config.tick_seconds)
+            # Sleep until the next tick, but wake within ~1 s when the package
+            # scripts change control.json (stop/uninstall wait on us).
+            deadline = time.monotonic() + self.config.tick_seconds
+            while not stop_event.is_set() and time.monotonic() < deadline:
+                if self.control_changed():
+                    break
+                stop_event.wait(1)
         if os.path.isdir(self.var):
             self.shutdown()
 
@@ -243,10 +275,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--dev-sudo", action="store_true", help="prefix Synology tools with 'sudo -n' (testing only)")
     args = ap.parse_args(argv)
     prefix = ["sudo", "-n"] if args.dev_sudo else None
-    os.makedirs(args.var_dir, exist_ok=True)
-    lock = open(os.path.join(args.var_dir, "daemon.lock"), "w")
+    if not os.path.isdir(args.var_dir):
+        print(f"sss-daemon: {args.var_dir} missing (package not installed?)", file=sys.stderr)
+        return 1
+    lock_path = LOCK_PATH if args.var_dir == DEFAULT_VAR else os.path.join(args.var_dir, ".dev.lock")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock = acquire_lock(lock_path)
     except OSError:
         print("sss-daemon: already running", file=sys.stderr)
         return 1
@@ -263,7 +297,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     signal.signal(signal.SIGINT, lambda s, f: stop.set())
     d.run(stop)
     if d.should_restart:
-        lock.close()
+        os.close(lock)
         os.execv(sys.executable, [sys.executable, "-I", os.path.realpath(sys.argv[0])] + sys.argv[1:])
     return 0
 

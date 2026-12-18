@@ -1,4 +1,6 @@
 #!/bin/sh
 . "$(dirname "$0")/common.sh"
-write_control '{"stop_requested": false, "restart": true}'
+# Ask the root daemon to re-exec with the new code. A separate file, because
+# start-stop-status start rewrites control.json right after this script.
+: > "$VAR/restart.request"
 exit 0
