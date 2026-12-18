@@ -107,3 +107,8 @@ def test_override_roundtrip(dirs):
 def test_unknown_route_404(dirs):
     assert call(dirs, path="/api/nope")[0] == 404
     assert call(dirs, "DELETE", "/api/config")[0] == 405
+
+
+def test_status_reports_ui_version(dirs):
+    from sss import __version__
+    assert js(call(dirs))["ui_version"] == __version__

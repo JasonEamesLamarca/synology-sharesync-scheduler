@@ -48,7 +48,12 @@ function renderStatus(s) {
   } else {
     pill.className = "pill ok";
     pill.textContent = st.enabled ? "Active" : "Monitor only";
-    showBanner(st.config_error ? "Saved settings were not applied: " + st.config_error : "");
+    if (st.upgrade_pending || (st.version && st.version !== s.ui_version)) {
+      showBanner("A new version (" + s.ui_version + ") is installed but the service still runs " + (st.version || "an older version") +
+        ". In Control Panel > Task Scheduler, select 'ShareSync Scheduler service' and click Run.");
+    } else {
+      showBanner(st.config_error ? "Saved settings were not applied: " + st.config_error : "");
+    }
   }
   const tb = $("conns").tBodies[0]; tb.replaceChildren();
   for (const c of st.status || []) {

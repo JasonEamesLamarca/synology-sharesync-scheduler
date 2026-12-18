@@ -163,16 +163,24 @@ def test_files_world_readable(tmp_path):
         assert os.stat(os.path.join(tmp_path, n)).st_mode & 0o044 == 0o044
 
 
-def test_restart_file_survives_control_rewrite(tmp_path):
-    # postupgrade drops restart.request; start-stop-status start then rewrites control.json.
+def test_upgrade_request_notifies_owner(tmp_path):
+    # postupgrade drops restart.request. The service runs from a root-owned copy,
+    # so it cannot load new code itself: it tells the admin to re-run the boot task.
     e = Env(tmp_path)
     e.d.startup()
     open(os.path.join(tmp_path, "restart.request"), "w").close()
     write(tmp_path, "control.json", {"stop_requested": False})
     e.d.step()
-    assert e.d.should_restart is True
     assert not os.path.exists(os.path.join(tmp_path, "restart.request"))
+    assert any("Task Scheduler" in n for n in e.notes)
+    assert read(tmp_path, "state.json")["upgrade_pending"] is True
 
+
+def test_state_reports_version(tmp_path):
+    from sss import __version__
+    e = Env(tmp_path)
+    e.d.startup()
+    assert read(tmp_path, "state.json")["version"] == __version__
 
 def test_control_change_wakes_daemon(tmp_path):
     e = Env(tmp_path)

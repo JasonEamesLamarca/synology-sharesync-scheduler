@@ -9,6 +9,7 @@ mkdir -p "$STAGE/pkg/lib" "$STAGE/spk" "$ROOT/dist"
 cp -R "$ROOT/package/bin" "$ROOT/package/ui" "$STAGE/pkg/"
 cp -R "$ROOT/src/sss" "$STAGE/pkg/lib/"
 find "$STAGE/pkg" -name '__pycache__' -prune -exec rm -rf {} +
+sed -i "s/^__version__ = .*/__version__ = \"$VERSION\"/" "$STAGE/pkg/lib/sss/__init__.py"
 # Set modes explicitly: the source tree may sit on a filesystem without Unix modes.
 find "$STAGE/pkg" -type d -exec chmod 755 {} +
 find "$STAGE/pkg" -type f -exec chmod 644 {} +

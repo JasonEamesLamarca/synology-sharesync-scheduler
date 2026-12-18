@@ -16,6 +16,7 @@ import sys
 import time
 from typing import Dict, Optional, Tuple
 
+from . import __version__
 from .config import ConfigError, config_to_dict, load_config, parse_config
 from .daemon import EventLog
 from .engine import atomic_write_json
@@ -50,6 +51,7 @@ def _status(var_dir: str, now: float) -> dict:
     alive = isinstance(epoch, (int, float)) and now - epoch < 3 * tick and not state.get("clean_exit")
     return {
         "daemon_alive": bool(alive),
+        "ui_version": __version__,
         "state": state,
         "events": EventLog(os.path.join(var_dir, "events.log")).tail(100),
     }

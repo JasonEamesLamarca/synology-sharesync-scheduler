@@ -25,6 +25,7 @@ import time
 from datetime import datetime
 from typing import Callable, Dict, List, Optional
 
+from . import __version__
 from .config import ConfigError, default_config, load_config
 from .engine import Engine, atomic_write_json, load_state, save_state
 from .fsutil import open_append_regular, read_regular
@@ -116,7 +117,7 @@ class Daemon:
         self._last_notified: Dict[str, float] = {}
         self.stopped = False
         self.should_exit = False
-        self.should_restart = False
+        self.upgrade_pending = False
         self._status: List[dict] = []
         self._control_mtime = self._mtime("control.json")
 
@@ -188,6 +189,8 @@ class Daemon:
             "updated_at": self._now().isoformat(timespec="seconds"),
             "updated_epoch": self._clock(),
             "pid": os.getpid(),
+            "version": __version__,
+            "upgrade_pending": self.upgrade_pending,
             "clean_exit": clean_exit,
             "stopped": self.stopped,
             "enabled": self.config.enabled,
@@ -213,13 +216,15 @@ class Daemon:
         self._reload_config()
         control = self._read_json("control.json")
         if os.path.lexists(self._p("restart.request")):
-            # Dropped by postupgrade: re-exec so the new code runs (we are root;
-            # nothing else could restart us). A separate file, because
-            # start-stop-status rewrites control.json right after postupgrade.
+            # Dropped by postupgrade. This service runs from a root-owned copy
+            # made by the boot task, so it must not load the package-owned code
+            # itself: ask the admin to re-run the boot task.
             os.unlink(self._p("restart.request"))
-            self._event({"level": "info", "msg": "restarting to load upgraded code"})
-            self.should_restart = True
-            return
+            self.upgrade_pending = True
+            msg = ("ShareSync Scheduler was upgraded. In Control Panel > Task Scheduler, "
+                   "run 'ShareSync Scheduler service' to activate the new version.")
+            self._event({"level": "warning", "msg": msg})
+            self._notify(msg)
         if control.get("stop_requested"):
             if not self.stopped:
                 if self.config.resume_on_stop:
@@ -250,7 +255,7 @@ class Daemon:
 
     def run(self, stop_event: threading.Event) -> None:
         self.startup()
-        while not stop_event.is_set() and not self.should_exit and not self.should_restart:
+        while not stop_event.is_set() and not self.should_exit:
             if not os.path.isdir(self.var):
                 break  # package uninstalled
             try:
@@ -296,9 +301,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     signal.signal(signal.SIGTERM, lambda s, f: stop.set())
     signal.signal(signal.SIGINT, lambda s, f: stop.set())
     d.run(stop)
-    if d.should_restart:
-        os.close(lock)
-        os.execv(sys.executable, [sys.executable, "-I", os.path.realpath(sys.argv[0])] + sys.argv[1:])
+    os.close(lock)
     return 0
 
 
