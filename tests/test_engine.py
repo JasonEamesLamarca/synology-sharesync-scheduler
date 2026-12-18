@@ -153,3 +153,66 @@ def test_user_resume_during_hold_not_repaused():
     eng.tick(c, {"laptop": None}, NOW)
     eng.tick(c, {"laptop": True}, NOW)             # presence known again, still "pause"
     assert mech.calls == [("pause", 5)]
+
+
+RUN_1H = Override(state="run", until="2026-12-14T13:00:00")
+PAUSE_1H = Override(state="pause", until="2026-12-14T13:00:00")
+
+
+def test_override_run_takes_over_user_pause():
+    eng, mech, events, _ = make(paused=True)
+    status = eng.tick(cfg(override=RUN_1H), {"laptop": True}, NOW)
+    assert mech.calls == [("resume", 5)]
+    assert status[0]["paused"] is False
+    assert any("took over" in e["msg"] for e in events)
+
+
+def test_override_pause_takes_ownership_of_user_pause():
+    eng, mech, _, clock = make(paused=True)
+    eng.tick(cfg(override=PAUSE_1H), {"laptop": False}, NOW)
+    assert mech.calls == [] and eng.state.owned == {5}
+    clock.t += 1000  # override over; rules say run -> the app now resumes it
+    eng.tick(cfg(override=None), {"laptop": False}, datetime(2026, 12, 14, 13, 30))
+    assert mech.calls == [("resume", 5)]
+
+
+def test_takeover_happens_once_per_override():
+    eng, mech, _, clock = make(paused=True)
+    c = cfg(override=RUN_1H, min_hold_seconds=0)
+    eng.tick(c, {}, NOW)                                     # takes over, resumes
+    mech.conns[5] = ConnState(5, "remote", True)             # user pauses by hand again
+    status = eng.tick(c, {}, NOW)
+    assert mech.calls == [("resume", 5)]                     # not resumed a second time
+    assert status[0]["reason"] == "paused by user"
+
+
+def test_takeover_survives_restart(tmp_path):
+    eng, mech, _, _ = make(paused=True)
+    c = cfg(override=RUN_1H, min_hold_seconds=0)
+    eng.tick(c, {}, NOW)
+    p = str(tmp_path / "engine.json")
+    save_state(p, eng.state)
+    mech.conns[5] = ConnState(5, "remote", True)
+    eng2 = Engine(mech, load_state(p), clock=Clock())
+    eng2.tick(c, {}, NOW)
+    assert mech.calls == [("resume", 5)]
+
+
+def test_takeover_clears_user_hold():
+    eng, mech, _, _ = make()
+    eng.state.user_hold[5] = "run"
+    eng.tick(cfg(override=PAUSE_1H, min_hold_seconds=0), {}, NOW)
+    assert mech.calls == [("pause", 5)] and 5 not in eng.state.user_hold
+
+
+def test_expired_override_takes_nothing_over():
+    eng, mech, _, _ = make(paused=True)
+    late = datetime(2026, 12, 14, 14, 0)
+    status = eng.tick(cfg(override=RUN_1H), {"laptop": False}, late)
+    assert mech.calls == [] and status[0]["reason"] == "paused by user"
+
+
+def test_monitor_mode_takes_nothing_over():
+    eng, mech, _, _ = make(paused=True)
+    eng.tick(cfg(enabled=False, override=RUN_1H), {}, NOW)
+    assert mech.calls == [] and eng.state.owned == set()

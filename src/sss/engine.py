@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Callable, Dict, List, Optional, Set
 
 from .config import Config
-from .decide import decide
+from .decide import decide, override_active
 from .mechanisms import MechanismError
 
 PACKAGE_WARNING = ("mechanism 'package' stops Synology Drive Server: this stops "
@@ -22,6 +22,8 @@ class EngineState:
     owned: Set[int] = field(default_factory=set)
     user_hold: Dict[int, str] = field(default_factory=dict)
     last_change: Dict[int, float] = field(default_factory=dict)
+    # Key of the manual override whose one-time takeover has been done.
+    override_taken: str = ""
 
 
 def atomic_write_json(path: str, data, mode: int = 0o644) -> None:
@@ -45,6 +47,7 @@ def save_state(path: str, st: EngineState) -> None:
         "owned": sorted(st.owned),
         "user_hold": {str(k): v for k, v in st.user_hold.items()},
         "last_change": {str(k): v for k, v in st.last_change.items()},
+        "override_taken": st.override_taken,
     })
 
 
@@ -60,6 +63,7 @@ def load_state(path: str) -> EngineState:
             owned={int(x) for x in d.get("owned", [])},
             user_hold={int(k): str(v) for k, v in d.get("user_hold", {}).items()},
             last_change={int(k): float(v) for k, v in d.get("last_change", {}).items()},
+            override_taken=str(d.get("override_taken", "")),
         )
     except (OSError, ValueError, TypeError, AttributeError):
         return EngineState()
@@ -90,6 +94,16 @@ class Engine:
             return []
         st = self.state
         out = []
+        # Pressing an override button is the user's instruction to the app: once per
+        # override, the app takes over connections paused by hand (and drops any
+        # "user resumed" hold). Later hand changes are respected again (A1).
+        takeover = False
+        if config.enabled and override_active(config, now):
+            o = config.override
+            key = f"{o.state}|{o.until}"
+            if key != st.override_taken:
+                st.override_taken = key
+                takeover = True
         for c in conns:
             d = decide(c.id, config, presence, now)
             row = {"id": c.id, "name": c.name, "paused": c.paused, "desired": d.state,
@@ -98,6 +112,12 @@ class Engine:
             if not config.enabled:
                 row["reason"] = "monitor only: " + d.reason
                 continue
+            if takeover:
+                st.user_hold.pop(c.id, None)
+                if c.paused and c.id not in st.owned:
+                    st.owned.add(c.id)
+                    row["owned"] = True
+                    self._event("info", f"took over {c.name} for the manual override", conn=c.id)
             # Reconcile with changes made outside the app.
             if c.id in st.owned and not c.paused:
                 st.owned.discard(c.id)

@@ -227,6 +227,11 @@ The spike results decide §6 and §8. They get written back into this document.
   event log is the evidence.
 - **Licence:** MIT. **Repo/package name:** `synology-sharesync-scheduler`.
 - **Why (unconfirmed):** still my reading (§1). It only affects defaults.
+- **Override takes over hand pauses (added 2026-12-18):** pressing an override
+  button is the owner's instruction to the app. Once per override, the app takes
+  ownership of connections paused by hand (so "Run" resumes them) and drops any
+  "user resumed" hold. Hand changes made after that are respected again (A1 still
+  holds outside that one moment).
 - **Access paths (added 2026-12-18):** the app must open from the DSM desktop on
   the LAN and through QuickConnect (G9). On first install, opening it failed; the
   cause is not yet confirmed.

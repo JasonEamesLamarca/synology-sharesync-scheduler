@@ -84,7 +84,9 @@ function renderStatus(s) {
       el("td", { text: c.name + " (#" + c.id + ")" }),
       el("td", { text: c.paused ? "Paused" : "Running", class: c.paused ? "state-paused" : "state-running" }),
       el("td", { text: c.desired }),
-      el("td", { text: c.reason }),
+      el("td", { text: c.reason === "paused by user"
+        ? "paused by user (the app leaves it alone; resume it in ShareSync, or press an override button below to hand it to the app)"
+        : c.reason }),
       el("td", { text: c.paused ? (c.owned ? "this app" : "someone else") : "" })));
   }
   if (!(st.status || []).length) tb.append(el("tr", {}, el("td", { colspan: "5", class: "muted", text: "No data yet" })));
