@@ -16,6 +16,8 @@ Status: **PARTIALLY VALIDATED** (2026-12-18). The steps that need a logged-in DS
 | Re-running the task replaces the service cleanly | PASS | events: "daemon exiting" 11:09:33 → "daemon started" 11:09:37 |
 | Monitor-only default changes nothing | PASS | status: conn 5 paused, desired run, reason "monitor only: no rules"; no pause/resume calls |
 | Upgrade to 0.1.0-0004 (SynoToken fix) + task run | PASS | synopkg → installed_and_started 0.1.0-0004; state.json version 0.1.0-0004, upgrade_pending False; events "daemon started" 16:43:33 |
+| Owner opens app on LAN and via QuickConnect (0.1.0-0004) | PASS (owner) | owner report 2026-12-18: "QuickConnect works fine now and interface is functional" |
+| Override takes over a hand pause (0.1.0-0005), real ShareSync | PASS | events 16:59:48 "took over nas-b for the manual override", 16:59:57 "resumed nas-b: manual override"; ShareSync list → status syncing, is_pause false |
 | Page shell public, API still locked | PASS | anonymous `index.cgi/` 200, `app.js` 200, `api/status` 401 |
 | CGI rejects anonymous requests | PASS | `GET …/index.cgi/api/status` → 401 `{"error": "not logged in to DSM"}` |
 
