@@ -168,6 +168,12 @@ built for DSM 7.
   schema before writing, and the daemon reloads it when it changes.
 - **Log**: a rotating file plus the last N events shown in the UI.
 
+**Spike B result (verified 2026-12-18, owner-approved): launch mode = `helper`.**
+- A manually installed package with `conf/privilege` `{"defaults":{"run-as":"root"}}` is **refused** by `synopkg install`: error code 319, "invalid package privilege content".
+- The same package with `run-as: package` installs, starts and uninstalls cleanly. The `.spk` layout (uncompressed tar holding `INFO`, `package.tgz`, `conf/`, `scripts/`) is accepted. Its scripts run as user `<package>` (uid 268451 here), and ICMP ping fails as that user.
+- `/var/packages/<pkg>/target` → `/volume1/@appstore/<pkg>`, and `/var/packages/<pkg>/var` → `/volume1/@appdata/<pkg>`.
+- So the daemon runs as root from a DSM Task Scheduler boot-up task. The package itself (UI, CGI, scripts) runs as the package user and controls the daemon through `control.json`.
+
 **Privilege risk (inferred, to be settled first):** DSM 7 normally runs
 third-party packages as their own unprivileged user. If a root daemon isn't
 possible for a manually installed package on 7.1.1, the fallback design is a small
