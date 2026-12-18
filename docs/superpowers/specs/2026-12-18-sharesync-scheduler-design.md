@@ -41,8 +41,12 @@ at the top level. The top-level flag suggests the pause in ShareSync's UI may be
 shrink to one global state. With only 1 connection on NAS-A today, that makes
 no practical difference.
 
-Not yet checked: the parameters of `Connection.pause/resume`. Neither has been
-called yet.
+**Verified 2026-12-18 (read-only, ShareSync's own UI code
+`target/sharesync/ui/core.js`):** the UI calls `Connection.pause` and
+`Connection.resume` (version 1) with `params:{id:<connection id>}`. So pause is
+per connection. The top-level `is_pause` flag is probably a summary. Not yet
+checked: the `synowebapi --exec` parameter syntax for `id`, and the effect of
+the call. Neither pause nor resume has been called yet.
 
 ## 3. Goals
 
