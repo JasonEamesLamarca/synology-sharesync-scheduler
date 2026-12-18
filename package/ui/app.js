@@ -1,0 +1,220 @@
+"use strict";
+// ShareSync Scheduler UI. No external libraries; all user text goes through textContent.
+
+const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+let cfg = null;      // config being edited
+let dirty = false;
+
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "on") for (const [ev, fn] of Object.entries(v)) e.addEventListener(ev, fn);
+    else if (k === "text") e.textContent = v;
+    else if (k in e && typeof v !== "string") e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+}
+const $ = (id) => document.getElementById(id);
+function markDirty() { dirty = true; $("saveMsg").textContent = "Unsaved changes"; }
+
+async function api(method, path, body) {
+  const opts = { method, headers: {}, credentials: "same-origin" };
+  if (body !== undefined) {
+    opts.headers["Content-Type"] = "application/json";
+    opts.headers["X-SSS-Request"] = "1";
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch("api/" + path, opts);
+  let data = null;
+  try { data = await r.json(); } catch (e) { /* ignore */ }
+  if (!r.ok) throw new Error((data && data.error) || ("HTTP " + r.status));
+  return data;
+}
+
+function showBanner(msg) { const b = $("banner"); b.hidden = !msg; b.textContent = msg || ""; }
+
+// ---------- status ----------
+function renderStatus(s) {
+  const st = s.state || {};
+  const pill = $("daemon");
+  if (!s.daemon_alive) {
+    pill.className = "pill bad"; pill.textContent = "Service not running";
+    showBanner("The background service is not running. It is started by a Task Scheduler boot-up task " +
+      "(see the install guide). Until it runs, nothing is paused or resumed.");
+  } else if (st.stopped) {
+    pill.className = "pill"; pill.textContent = "Package stopped (idle)"; showBanner("");
+  } else {
+    pill.className = "pill ok";
+    pill.textContent = st.enabled ? "Active" : "Monitor only";
+    showBanner(st.config_error ? "Saved settings were not applied: " + st.config_error : "");
+  }
+  const tb = $("conns").tBodies[0]; tb.replaceChildren();
+  for (const c of st.status || []) {
+    tb.append(el("tr", {},
+      el("td", { text: c.name + " (#" + c.id + ")" }),
+      el("td", { text: c.paused ? "Paused" : "Running", class: c.paused ? "state-paused" : "state-running" }),
+      el("td", { text: c.desired }),
+      el("td", { text: c.reason }),
+      el("td", { text: c.paused ? (c.owned ? "this app" : "someone else") : "" })));
+  }
+  if (!(st.status || []).length) tb.append(el("tr", {}, el("td", { colspan: "5", class: "muted", text: "No data yet" })));
+  // presence column in targets table
+  const pres = st.presence || {}, errs = st.presence_errors || {};
+  document.querySelectorAll("[data-presence]").forEach((td) => {
+    const id = td.dataset.presence, v = pres[id];
+    td.textContent = v === true ? "online" : v === false ? "offline" : "unknown";
+    if (errs[id]) td.textContent += " (" + errs[id] + ")";
+  });
+  const ev = $("events"); ev.replaceChildren();
+  for (const e of (s.events || []).slice().reverse()) {
+    ev.append(el("div", { class: "ev-" + e.level, text: e.ts + "  " + e.level.padEnd(7) + " " + e.msg }));
+  }
+}
+
+async function refreshStatus() {
+  try { renderStatus(await api("GET", "status")); }
+  catch (e) { showBanner("Could not load status: " + e.message); }
+}
+
+// ---------- config editor ----------
+function numInput(obj, key, min, max) {
+  return el("input", { type: "number", min: String(min), max: String(max), value: String(obj[key]),
+    on: { input: (e) => { obj[key] = parseInt(e.target.value, 10); markDirty(); } } });
+}
+function textInput(obj, key, placeholder) {
+  return el("input", { type: "text", value: obj[key] || "", placeholder: placeholder || "",
+    on: { input: (e) => { obj[key] = e.target.value.trim(); markDirty(); } } });
+}
+function select(obj, key, options, onchange) {
+  const s = el("select", { on: { change: (e) => { obj[key] = e.target.value; markDirty(); if (onchange) onchange(); } } });
+  for (const [v, label] of options) s.append(el("option", { value: v, text: label }));
+  s.value = obj[key];
+  return s;
+}
+function connInput(rule) {
+  const v = rule.connections === "all" ? "" : rule.connections.join(",");
+  return el("input", { type: "text", value: v, placeholder: "all connections",
+    on: { input: (e) => {
+      const t = e.target.value.trim();
+      rule.connections = t === "" ? "all" : t.split(",").map((x) => parseInt(x.trim(), 10));
+      markDirty();
+    } } });
+}
+
+function renderTargets() {
+  const tb = $("targets").tBodies[0]; tb.replaceChildren();
+  cfg.targets.forEach((t, i) => {
+    tb.append(el("tr", {},
+      el("td", {}, textInput(t, "id", "laptop")),
+      el("td", {}, textInput(t, "host", "192.168.1.50")),
+      el("td", {}, numInput(t, "interval_seconds", 5, 3600)),
+      el("td", {}, numInput(t, "fail_threshold", 1, 100)),
+      el("td", { "data-presence": t.id, class: "muted", text: "…" }),
+      el("td", {}, el("button", { class: "danger", text: "Remove",
+        on: { click: () => { cfg.targets.splice(i, 1); markDirty(); renderAll(); } } }))));
+  });
+}
+
+function renderRules() {
+  const box = $("rules"); box.replaceChildren();
+  const effectOpts = [["pause", "Pause while"], ["allow_only", "Allow only while"]];
+  cfg.rules.forEach((r, i) => {
+    const row = el("div", { class: "rule" },
+      textInput(r, "id", "rule name"), select(r, "effect", effectOpts));
+    if (r.kind === "presence") {
+      const tOpts = cfg.targets.map((t) => [t.id, t.id || "(unnamed)"]);
+      if (!tOpts.length) tOpts.push(["", "(add a device first)"]);
+      row.append(select(r, "target", tOpts),
+        el("span", { text: "is" }), select(r, "when", [["online", "online"], ["offline", "offline"]]));
+    } else {
+      row.append(el("span", { text: "inside these times:" }));
+      r.windows.forEach((w, j) => {
+        const days = el("span", { class: "days" });
+        DAYS.forEach((d) => days.append(el("label", {},
+          el("input", { type: "checkbox", checked: w.days.includes(d), on: { change: (e) => {
+            w.days = e.target.checked ? DAYS.filter((x) => x === d || w.days.includes(x)) : w.days.filter((x) => x !== d);
+            markDirty(); } } }), d)));
+        row.append(el("div", { class: "window" }, days,
+          el("input", { type: "time", value: w.start, on: { input: (e) => { w.start = e.target.value; markDirty(); } } }),
+          el("span", { text: "to" }),
+          el("input", { type: "time", value: w.end, on: { input: (e) => { w.end = e.target.value; markDirty(); } } }),
+          el("button", { class: "danger", text: "×", title: "Remove time window",
+            on: { click: () => { r.windows.splice(j, 1); markDirty(); renderAll(); } } })));
+      });
+      row.append(el("button", { class: "secondary", text: "+ time window",
+        on: { click: () => { r.windows.push({ days: ["mon", "tue", "wed", "thu", "fri"], start: "08:00", end: "18:00" }); markDirty(); renderAll(); } } }));
+    }
+    row.append(el("span", { text: "connections:" }), connInput(r),
+      el("button", { class: "danger", text: "Remove rule",
+        on: { click: () => { cfg.rules.splice(i, 1); markDirty(); renderAll(); } } }));
+    box.append(row);
+  });
+  if (!cfg.rules.length) box.append(el("p", { class: "muted", text: "No rules: ShareSync is left running." }));
+}
+
+function renderSettings() {
+  $("enabled").checked = cfg.enabled;
+  $("mechanism").value = cfg.mechanism;
+  $("pkgwarn").hidden = cfg.mechanism !== "package";
+  $("tick").value = cfg.tick_seconds;
+  $("hold").value = cfg.min_hold_seconds;
+  $("resumeOnStop").checked = cfg.resume_on_stop;
+  const o = cfg.override;
+  $("ovstate").textContent = o ? ("Override: " + o.state + (o.until ? " until " + o.until.replace("T", " ") : " until cleared")) : "Automatic";
+}
+
+function renderAll() { renderTargets(); renderRules(); renderSettings(); refreshStatus(); }
+
+function nextId(prefix, list) { let i = 1; while (list.some((x) => x.id === prefix + i)) i++; return prefix + i; }
+
+function wire() {
+  $("addTarget").onclick = () => { cfg.targets.push({ id: nextId("device", cfg.targets), host: "", interval_seconds: 30, timeout_seconds: 2, fail_threshold: 3, ok_threshold: 1 }); markDirty(); renderAll(); };
+  $("addPresence").onclick = () => { cfg.rules.push({ id: nextId("rule", cfg.rules), kind: "presence", effect: "pause", connections: "all", target: (cfg.targets[0] || {}).id || "", when: "online" }); markDirty(); renderAll(); };
+  $("addSchedule").onclick = () => { cfg.rules.push({ id: nextId("rule", cfg.rules), kind: "schedule", effect: "allow_only", connections: "all", windows: [{ days: ["mon", "tue", "wed", "thu", "fri"], start: "08:00", end: "18:00" }] }); markDirty(); renderAll(); };
+  $("enabled").onchange = (e) => { cfg.enabled = e.target.checked; markDirty(); };
+  $("mechanism").onchange = (e) => { cfg.mechanism = e.target.value; $("pkgwarn").hidden = cfg.mechanism !== "package"; markDirty(); };
+  $("tick").oninput = (e) => { cfg.tick_seconds = parseInt(e.target.value, 10); markDirty(); };
+  $("hold").oninput = (e) => { cfg.min_hold_seconds = parseInt(e.target.value, 10); markDirty(); };
+  $("resumeOnStop").onchange = (e) => { cfg.resume_on_stop = e.target.checked; markDirty(); };
+  $("save").onclick = async () => {
+    try {
+      cfg = await api("POST", "config", cfg);
+      dirty = false; $("saveMsg").textContent = "Saved. The service applies it within one check interval.";
+      renderAll();
+    } catch (e) { $("saveMsg").textContent = "Not saved: " + e.message; }
+  };
+  document.querySelectorAll("[data-ov]").forEach((b) => b.addEventListener("click", async () => {
+    const spec = b.dataset.ov;
+    let body = { state: null };
+    if (spec !== "clear") {
+      const [state, mins] = spec.split(":");
+      let until = null;
+      if (mins) {
+        const d = new Date(Date.now() + parseInt(mins, 10) * 60000);
+        const p = (n) => String(n).padStart(2, "0");
+        until = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00`;
+      }
+      body = { state, until };
+    }
+    if (dirty && !confirmDiscard()) return;
+    try { cfg = await api("POST", "override", body); dirty = false; $("saveMsg").textContent = ""; renderAll(); }
+    catch (e) { showBanner("Override not saved: " + e.message); }
+  }));
+}
+
+// Override saves the stored config; unsaved edits would be lost. Use an inline note, not a dialog.
+function confirmDiscard() {
+  $("saveMsg").textContent = "Save or reload your other changes first.";
+  return false;
+}
+
+async function init() {
+  wire();
+  try { cfg = await api("GET", "config"); }
+  catch (e) { showBanner("Could not load settings: " + e.message); return; }
+  renderAll();
+  setInterval(refreshStatus, 10000);
+}
+init();

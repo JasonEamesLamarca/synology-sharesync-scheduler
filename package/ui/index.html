@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShareSync Scheduler</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <h1>ShareSync Scheduler</h1>
+  <div id="daemon" class="pill">…</div>
+</header>
+<div id="banner" class="banner" hidden></div>
+
+<main>
+  <section>
+    <h2>Now</h2>
+    <table id="conns"><thead><tr><th>Connection</th><th>State</th><th>Wanted</th><th>Why</th><th>Paused by</th></tr></thead><tbody></tbody></table>
+    <div class="row">
+      <span class="label">Manual override:</span>
+      <button data-ov="pause:60">Pause 1 h</button>
+      <button data-ov="pause:240">Pause 4 h</button>
+      <button data-ov="pause:">Pause until I resume</button>
+      <button data-ov="run:60">Run 1 h</button>
+      <button data-ov="clear" class="secondary">Back to automatic</button>
+      <span id="ovstate" class="muted"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Devices (ping)</h2>
+    <table id="targets"><thead><tr><th>Name</th><th>IP or hostname</th><th>Check every (s)</th><th>Offline after N misses</th><th>Now</th><th></th></tr></thead><tbody></tbody></table>
+    <button id="addTarget" class="secondary">+ Add device</button>
+  </section>
+
+  <section>
+    <h2>Rules</h2>
+    <p class="muted">ShareSync runs only when every “allow only while” rule is true and no “pause while” rule is true. Rules apply to all connections unless you list connection ids.</p>
+    <div id="rules"></div>
+    <button id="addPresence" class="secondary">+ Device rule</button>
+    <button id="addSchedule" class="secondary">+ Schedule rule</button>
+  </section>
+
+  <section>
+    <h2>Settings</h2>
+    <div class="grid">
+      <label><input type="checkbox" id="enabled"> Control ShareSync (off = monitor only: log what would happen, change nothing)</label>
+      <label>How to pause
+        <select id="mechanism">
+          <option value="connection">Pause ShareSync connections (recommended)</option>
+          <option value="package">Stop the whole Synology Drive Server</option>
+        </select>
+      </label>
+      <div id="pkgwarn" class="warn" hidden>Stopping Synology Drive Server also stops Synology Drive for all Drive clients and the Drive web portal.</div>
+      <label>Check rules every <input type="number" id="tick" min="5" max="3600"> s</label>
+      <label>Minimum time between changes <input type="number" id="hold" min="0" max="86400"> s</label>
+      <label><input type="checkbox" id="resumeOnStop"> Resume what this app paused when the app is stopped or uninstalled</label>
+    </div>
+  </section>
+
+  <div class="savebar">
+    <button id="save">Save</button>
+    <span id="saveMsg"></span>
+  </div>
+
+  <section>
+    <h2>Event log</h2>
+    <div id="events" class="events"></div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

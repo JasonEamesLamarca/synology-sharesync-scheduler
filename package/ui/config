@@ -1,0 +1,12 @@
+{
+	".url": {
+		"SYNO.SDS.ShareSyncScheduler": {
+			"type": "url",
+			"title": "ShareSync Scheduler",
+			"desc": "Pause and resume ShareSync by schedule and device presence",
+			"icon": "images/icon_{0}.png",
+			"url": "webman/3rdparty/ShareSyncScheduler/index.cgi/",
+			"urlTarget": "_syno_sss"
+		}
+	}
+}
