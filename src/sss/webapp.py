@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -69,11 +70,11 @@ def _write_config(var_dir: str, data) -> Response:
 def handle(method: str, path: str, headers: Dict[str, str], body: bytes, user: Optional[str],
            is_admin: bool, var_dir: str, ui_dir: str, now: Optional[float] = None) -> Response:
     now = time.time() if now is None else now
-    if not user:
-        return _error(401, "not logged in to DSM")
-    if not is_admin:
-        return _error(403, "administrators only")
     path = path or "/"
+    # The page shell (fixed whitelist, no data) loads without a login check: in a
+    # DSM 7 "url" window the browser has the session cookie but not the SynoToken,
+    # and the page has to load before it can fetch the token. Everything under
+    # /api/ needs both.
     if path in ASSETS:
         if method != "GET":
             return _error(405, "method not allowed")
@@ -83,6 +84,10 @@ def handle(method: str, path: str, headers: Dict[str, str], body: bytes, user: O
                 return 200, {"Content-Type": ctype, "Cache-Control": "no-cache"}, f.read()
         except OSError:
             return _error(404, "not found")
+    if not user:
+        return _error(401, "not logged in to DSM")
+    if not is_admin:
+        return _error(403, "administrators only")
     routes = {("GET", "/api/status"), ("GET", "/api/config"),
               ("POST", "/api/config"), ("POST", "/api/override")}
     if path not in {"/api/status", "/api/config", "/api/override"}:
@@ -127,9 +132,19 @@ AUTH_CGI = "/usr/syno/synoman/webman/modules/authenticate.cgi"
 
 def dsm_user() -> Optional[str]:
     """Logged-in DSM user, via DSM's documented authenticate.cgi."""
+    # DSM 7's authenticate.cgi needs the session cookie and the SynoToken (CSRF
+    # token). The page sends the token as the X-SYNO-TOKEN header; pass it on both
+    # as that header and as the SynoToken query parameter.
+    env = dict(os.environ)
+    token = env.get("HTTP_X_SYNO_TOKEN", "")
+    if token and re.fullmatch(r"[A-Za-z0-9._~-]{1,256}", token):
+        env["QUERY_STRING"] = "SynoToken=" + token
+    else:
+        env.pop("HTTP_X_SYNO_TOKEN", None)
+        env["QUERY_STRING"] = ""
     try:
         p = subprocess.run([AUTH_CGI], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                           universal_newlines=True, timeout=10)
+                           universal_newlines=True, timeout=10, env=env)
     except (OSError, subprocess.SubprocessError):
         return None
     user = p.stdout.strip()

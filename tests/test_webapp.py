@@ -112,3 +112,56 @@ def test_unknown_route_404(dirs):
 def test_status_reports_ui_version(dirs):
     from sss import __version__
     assert js(call(dirs))["ui_version"] == __version__
+
+
+def test_page_shell_loads_without_login(dirs):
+    # The page must load before it can fetch the DSM SynoToken; it holds no data.
+    resp = call(dirs, path="/", user=None, admin=False)
+    assert resp[0] == 200 and b"hi" in resp[2]
+    assert call(dirs, path="/app.js", user=None, admin=False)[0] == 200
+
+
+def test_api_still_requires_login_and_admin(dirs):
+    for path in ("/api/status", "/api/config"):
+        assert call(dirs, path=path, user=None, admin=False)[0] == 401
+        assert call(dirs, path=path, admin=False)[0] == 403
+    assert call(dirs, method="POST", path="/api/config", user=None, admin=False)[0] == 401
+
+
+def test_non_whitelisted_file_never_served_anonymously(dirs):
+    assert call(dirs, path="/secret.txt", user=None, admin=False)[0] in (401, 404)
+
+
+def test_dsm_user_passes_synotoken_to_authenticate(monkeypatch):
+    from sss import webapp
+    seen = {}
+
+    def fake_run(argv, **kw):
+        seen["env"] = kw.get("env")
+        class P: stdout = "admin\n"
+        return P()
+
+    monkeypatch.setattr(webapp.subprocess, "run", fake_run)
+    monkeypatch.setenv("HTTP_COOKIE", "id=abc")
+    monkeypatch.setenv("HTTP_X_SYNO_TOKEN", "tok123")
+    monkeypatch.setenv("QUERY_STRING", "")
+    assert webapp.dsm_user() == "admin"
+    env = seen["env"]
+    assert env["QUERY_STRING"] == "SynoToken=tok123"
+    assert env["HTTP_X_SYNO_TOKEN"] == "tok123" and env["HTTP_COOKIE"] == "id=abc"
+
+
+def test_dsm_user_rejects_odd_token(monkeypatch):
+    from sss import webapp
+    seen = {}
+
+    def fake_run(argv, **kw):
+        seen["env"] = kw.get("env")
+        class P: stdout = ""
+        return P()
+
+    monkeypatch.setattr(webapp.subprocess, "run", fake_run)
+    monkeypatch.setenv("HTTP_X_SYNO_TOKEN", "a&b=c")
+    monkeypatch.setenv("QUERY_STRING", "x=1")
+    assert webapp.dsm_user() is None
+    assert seen["env"]["QUERY_STRING"] == ""

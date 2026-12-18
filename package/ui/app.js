@@ -19,8 +19,29 @@ function el(tag, attrs, ...kids) {
 const $ = (id) => document.getElementById(id);
 function markDirty() { dirty = true; $("saveMsg").textContent = "Unsaved changes"; }
 
-async function api(method, path, body) {
+// DSM 7 checks a SynoToken (CSRF token) besides the session cookie. This page opens
+// in its own window, so it gets the token from the DSM desktop that opened it, or
+// asks DSM for it with the session cookie. Works the same over LAN and QuickConnect
+// because every URL here is relative to the DSM host.
+let synoToken = "";
+async function fetchToken() {
+  try {
+    const t = window.opener && window.opener.SYNO && window.opener.SYNO.SDS &&
+      window.opener.SYNO.SDS.Session && window.opener.SYNO.SDS.Session.SynoToken;
+    if (typeof t === "string" && t) return t;
+  } catch (e) { /* opener gone or not DSM */ }
+  try {
+    const r = await fetch("/webman/login.cgi", { credentials: "same-origin" });
+    const d = await r.json();
+    if (d && typeof d.SynoToken === "string") return d.SynoToken;
+  } catch (e) { /* not logged in */ }
+  return "";
+}
+
+async function api(method, path, body, retried) {
+  if (!synoToken) synoToken = await fetchToken();
   const opts = { method, headers: {}, credentials: "same-origin" };
+  if (synoToken) opts.headers["X-SYNO-TOKEN"] = synoToken;
   if (body !== undefined) {
     opts.headers["Content-Type"] = "application/json";
     opts.headers["X-SSS-Request"] = "1";
@@ -29,6 +50,8 @@ async function api(method, path, body) {
   const r = await fetch("api/" + path, opts);
   let data = null;
   try { data = await r.json(); } catch (e) { /* ignore */ }
+  if (r.status === 401 && !retried) { synoToken = ""; return api(method, path, body, true); }
+  if (r.status === 401) throw new Error("Not logged in to DSM. Log in to DSM, then open ShareSync Scheduler from the main menu.");
   if (!r.ok) throw new Error((data && data.error) || ("HTTP " + r.status));
   return data;
 }
