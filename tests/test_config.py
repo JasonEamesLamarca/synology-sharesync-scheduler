@@ -121,3 +121,26 @@ def test_rejects_duplicate_ids():
 
 def test_load_missing_returns_default(tmp_path):
     assert load_config(str(tmp_path / "none.json")) == default_config()
+
+
+def test_end_may_be_2400():
+    d = sample_dict()
+    d["rules"][1]["windows"][0]["start"] = "00:00"
+    d["rules"][1]["windows"][0]["end"] = "24:00"
+    assert parse_config(d).rules[1].windows[0].end == "24:00"
+
+
+@pytest.mark.parametrize("bad", ["24:00", "24:01", "25:00"])
+def test_start_may_not_be_2400(bad):
+    d = sample_dict()
+    d["rules"][1]["windows"][0]["start"] = bad
+    with pytest.raises(ConfigError, match=r"start"):
+        parse_config(d)
+
+
+@pytest.mark.parametrize("bad", ["24:01", "24:30", "7:00", "12:00 PM"])
+def test_end_rejects_other_bad_times(bad):
+    d = sample_dict()
+    d["rules"][1]["windows"][0]["end"] = bad
+    with pytest.raises(ConfigError, match=r"end"):
+        parse_config(d)

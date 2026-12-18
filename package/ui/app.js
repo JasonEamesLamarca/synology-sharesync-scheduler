@@ -17,6 +17,21 @@ function el(tag, attrs, ...kids) {
   return e;
 }
 const $ = (id) => document.getElementById(id);
+// 24-hour HH:MM text box. The browser's own time picker shows AM/PM in some
+// locales, so it is not used. An end time may be 24:00 (end of the day).
+const TIME_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+function timeOk(v, isEnd) { return TIME_RE.test(v) || (isEnd && v === "24:00"); }
+function timeInput(w, key, isEnd) {
+  const inp = el("input", { type: "text", class: "time", value: w[key], maxlength: "5",
+    inputmode: "numeric", placeholder: "HH:MM", spellcheck: "false", autocomplete: "off",
+    title: isEnd ? "24-hour time, HH:MM (00:00-24:00; 24:00 = end of day)" : "24-hour time, HH:MM (00:00-23:59)",
+    on: { input: (e) => {
+      w[key] = e.target.value.trim();
+      e.target.classList.toggle("invalid", !timeOk(w[key], isEnd));
+      markDirty(); } } });
+  if (!timeOk(w[key], isEnd)) inp.classList.add("invalid");
+  return inp;
+}
 function markDirty() { dirty = true; $("saveMsg").textContent = "Unsaved changes"; }
 
 // DSM 7 checks a SynoToken (CSRF token) besides the session cookie. This page opens
@@ -99,7 +114,7 @@ function renderStatus(s) {
   });
   const ev = $("events"); ev.replaceChildren();
   for (const e of (s.events || []).slice().reverse()) {
-    ev.append(el("div", { class: "ev-" + e.level, text: e.ts + "  " + e.level.padEnd(7) + " " + e.msg }));
+    ev.append(el("div", { class: "ev-" + e.level, text: String(e.ts).replace("T", " ") + "  " + e.level.padEnd(7) + " " + e.msg }));
   }
 }
 
@@ -167,9 +182,9 @@ function renderRules() {
             w.days = e.target.checked ? DAYS.filter((x) => x === d || w.days.includes(x)) : w.days.filter((x) => x !== d);
             markDirty(); } } }), d)));
         row.append(el("div", { class: "window" }, days,
-          el("input", { type: "time", value: w.start, on: { input: (e) => { w.start = e.target.value; markDirty(); } } }),
+          timeInput(w, "start", false),
           el("span", { text: "to" }),
-          el("input", { type: "time", value: w.end, on: { input: (e) => { w.end = e.target.value; markDirty(); } } }),
+          timeInput(w, "end", true),
           el("button", { class: "danger", text: "×", title: "Remove time window",
             on: { click: () => { r.windows.splice(j, 1); markDirty(); renderAll(); } } })));
       });

@@ -44,3 +44,17 @@ def test_any_window_matches():
          Window(days=["mon"], start="17:00", end="18:00")]
     assert in_windows(w, at(MON, 17, 30)) is True
     assert in_windows(w, at(MON, 12)) is False
+
+
+def test_end_2400_covers_last_minute_of_day():
+    w = [Window(days=["sat", "sun"], start="00:00", end="24:00")]
+    assert in_windows(w, at(SAT, 23, 59))
+    assert in_windows(w, at(SUN, 0, 0)) and in_windows(w, at(SUN, 23, 59))
+    assert not in_windows(w, at(FRI, 23, 59))
+    assert not in_windows(w, at(SUN + 1, 0, 0))   # next Monday 00:00
+
+
+def test_evening_to_2400():
+    w = [Window(days=["fri"], start="22:00", end="24:00")]
+    assert in_windows(w, at(FRI, 23, 59)) and not in_windows(w, at(FRI, 21, 59))
+    assert not in_windows(w, at(SAT, 0, 0))

@@ -65,6 +65,8 @@ the call. Neither pause nor resume has been called yet.
   (all connections or a chosen subset).
 - G4. Weekly schedule: time windows per weekday in which ShareSync is allowed to run
   (or, the other way round, paused).
+  Times are 24-hour `HH:MM` everywhere in the UI and config (owner, 2026-12-18:
+  no AM/PM). A window's end is exclusive and may be `24:00` (end of the day).
 - G5. A DSM desktop app (icon in the main menu) to edit targets, rules and schedule,
   and to see current state, why it's in that state, and a log.
 - G6. Manual override: "pause until <time>", "run until <time>", "back to automatic".

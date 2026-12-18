@@ -85,11 +85,15 @@ def is_valid_host(host: Any) -> bool:
     return all(_LABEL_RE.match(label) for label in host.split("."))
 
 
-def parse_time(value: Any, path: str) -> int:
-    """Return minutes since midnight for an 'HH:MM' string."""
+def parse_time(value: Any, path: str, allow_2400: bool = False) -> int:
+    """Return minutes since midnight for a 24-hour 'HH:MM' string. With
+    allow_2400 (window ends only), '24:00' means the end of the day (1440)."""
+    if allow_2400 and value == "24:00":
+        return 24 * 60
     m = _TIME_RE.match(value) if isinstance(value, str) else None
     if not m:
-        raise ConfigError(f"{path}: must be HH:MM (00:00-23:59), got {value!r}")
+        rng = "00:00-24:00" if allow_2400 else "00:00-23:59"
+        raise ConfigError(f"{path}: must be 24-hour HH:MM ({rng}), got {value!r}")
     return int(m.group(1)) * 60 + int(m.group(2))
 
 
@@ -152,7 +156,7 @@ def _parse_window(d: Any, path: str) -> Window:
     if not isinstance(days, list) or not days or any(x not in DAYS for x in days):
         raise ConfigError(f"{path}.days: must be a non-empty list of {', '.join(DAYS)}")
     start = parse_time(d["start"], f"{path}.start")
-    end = parse_time(d["end"], f"{path}.end")
+    end = parse_time(d["end"], f"{path}.end", allow_2400=True)
     if start == end:
         raise ConfigError(f"{path}: start and end must differ")
     return Window(days=list(days), start=d["start"], end=d["end"])

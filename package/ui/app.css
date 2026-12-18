@@ -27,3 +27,6 @@ button.danger { background:#fff; color:var(--bad); border-color:var(--bad); }
 .events { font:12px/1.5 ui-monospace,Menlo,Consolas,monospace; max-height:320px; overflow:auto; white-space:pre-wrap; }
 .ev-error { color:var(--bad); } .ev-warning { color:var(--warn); }
 .state-paused { color:var(--warn); font-weight:600; } .state-running { color:var(--ok); font-weight:600; }
+
+input.time { width:64px; font-variant-numeric:tabular-nums; text-align:center; }
+input.invalid { border-color:var(--bad); background:#fce8e6; }
