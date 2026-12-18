@@ -143,6 +143,8 @@ record of which connections it paused:
 mechanism, and the daemon restarting after a crash each produce a log entry and
 a DSM notification.
 
+**How shutdown vs. stop is told apart (helper mode, 2026-12-18; inferred, not yet observed on a real shutdown):** DSM runs each package through a systemd unit (`pkgctl-<pkg>.service`, `ExecStop=synopkgctl stop`). The package's `start-stop-status stop` writes `control.json` `{"stop_requested": true}` only when `systemctl is-system-running` is not `stopping`. At shutdown the root daemon gets SIGTERM from systemd and exits without resuming. On a package stop it resumes what it paused and stays alive but idle, because the package user cannot restart a root process. It becomes active again when the package starts.
+
 **Reboot/shutdown (builder's call).** Normal NAS shutdown does **not** resume
 anything. Package stop from Package Center and uninstall do resume, as in A5.
 Note: ShareSync is not part of this package and starts on boot before the
