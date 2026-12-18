@@ -20,6 +20,8 @@ Status: **PARTIALLY VALIDATED** (2026-12-18). The steps that need a logged-in DS
 ## Not executed yet (needs the owner, logged in to DSM)
 
 1. Open **ShareSync Scheduler** from the DSM main menu: the page loads (checks the logged-in CGI path) and shows connection nas-b (#5).
+   **FAIL (2026-12-18, owner):** the app could not be opened. Cause not yet confirmed; see G9 in the design.
+1b. Open it the same way through **QuickConnect** (G9). Owner reports it can't be reached there either (2026-12-18).
 2. Add a device you can switch on/off (phone/laptop IP) and a rule "Pause while <device> is online". Save. Within ~2 min the event log shows the device online/offline and "monitor only: …" decisions.
 3. Tick **Control ShareSync**, save. Switch the device on/off: ShareSync pauses/resumes within about `3 × 30 s + 30 s`, at most once per 2 min. Check in ShareSync's own screen.
 4. While the app holds a pause, resume conn 5 in ShareSync's own screen: the app must not pause it again until its rules change.

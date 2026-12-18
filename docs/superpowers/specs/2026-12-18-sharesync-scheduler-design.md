@@ -71,6 +71,11 @@ the call. Neither pause nor resume has been called yet.
 - G7. Fallback when per-connection pause proves unreliable: a mode the user chooses.
   See §6.
 - G8. Installable as a normal `.spk` through Package Center → Manual Install.
+- G9. The app opens and works for a logged-in DSM administrator from the DSM main
+  menu both on the LAN (http/https on the DSM ports) **and through QuickConnect**
+  (relay or hole-punched), with no extra login and no extra port opened. Acceptance
+  is a real open from each path, not a unit test. (Owner requirement, 2026-12-18,
+  after the first install could not be opened.)
 
 ## 4. Non-goals
 
@@ -222,6 +227,9 @@ The spike results decide §6 and §8. They get written back into this document.
   event log is the evidence.
 - **Licence:** MIT. **Repo/package name:** `synology-sharesync-scheduler`.
 - **Why (unconfirmed):** still my reading (§1). It only affects defaults.
+- **Access paths (added 2026-12-18):** the app must open from the DSM desktop on
+  the LAN and through QuickConnect (G9). On first install, opening it failed; the
+  cause is not yet confirmed.
 
 ## 12. Left to the builder
 
