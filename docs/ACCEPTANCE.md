@@ -1,0 +1,26 @@
+# Acceptance — v0.1.0 on NAS-A (DSM 7.1.1-42962, Drive Server 3.2.2-23281)
+
+Status: **PARTIALLY VALIDATED** (2026-12-18). The steps that need a logged-in DSM admin are not executed yet.
+
+## Verified (by Claude, over SSH, owner-approved)
+
+| Step | Result | Evidence |
+|---|---|---|
+| Spike A: Connection.pause/resume id=5 | PASS | resume → `status: syncing`, pause → `status: pause` (08:47–08:48); connection left paused as found |
+| Spike B: run-as root refused | confirmed | synopkg install error 319 "invalid package privilege content" |
+| Install .spk (run-as package) | PASS | `synopkg install` → installed; status running |
+| Upgrade 0.1.0-0001 → 0002 → 0003 | PASS | config.json kept; postupgrade marker written; version 0.1.0-0003 |
+| Boot task created (root, Boot-up) | PASS | `SYNO.Core.EventScheduler get` → owner {"0":"root"}, event bootup, enabled |
+| Service runs as root from root-owned copy | PASS | `root … python3 -I /volume1/@ShareSyncScheduler-root/bin/sssd.py`; folder owned 0:0 |
+| Service survives task end, ticks every 30 s | PASS | same pid after 2 min; state.json age < 30 s |
+| Re-running the task replaces the service cleanly | PASS | events: "daemon exiting" 11:09:33 → "daemon started" 11:09:37 |
+| Monitor-only default changes nothing | PASS | status: conn 5 paused, desired run, reason "monitor only: no rules"; no pause/resume calls |
+| CGI rejects anonymous requests | PASS | `GET …/index.cgi/api/status` → 401 `{"error": "not logged in to DSM"}` |
+
+## Not executed yet (needs the owner, logged in to DSM)
+
+1. Open **ShareSync Scheduler** from the DSM main menu: the page loads (checks the logged-in CGI path) and shows connection nas-b (#5).
+2. Add a device you can switch on/off (phone/laptop IP) and a rule "Pause while <device> is online". Save. Within ~2 min the event log shows the device online/offline and "monitor only: …" decisions.
+3. Tick **Control ShareSync**, save. Switch the device on/off: ShareSync pauses/resumes within about `3 × 30 s + 30 s`, at most once per 2 min. Check in ShareSync's own screen.
+4. While the app holds a pause, resume conn 5 in ShareSync's own screen: the app must not pause it again until its rules change.
+5. Stop the package in Package Center: what the app paused is resumed; your own pauses stay.
